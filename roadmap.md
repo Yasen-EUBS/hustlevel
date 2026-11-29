@@ -29,3 +29,5 @@
 - [x] Chat schema, privacy rules, media storage, live updates, unread badge.
 - [x] Chat list, DMs, conversation screen, reactions, unsend, workout posts, share toggle.
 - [x] Tested with test accounts, then deleted them.
+
+- [x] Apply migration "meal_suggest_values" (ai_calls meal_suggest kind, meals suggestion source) and regenerate types
