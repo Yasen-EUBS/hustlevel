@@ -78,6 +78,8 @@ export async function complete(opts: {
   user: Content;
   maxTokens: number;
   json?: boolean;
+  /** Hidden reasoning counts against maxTokens; set it when a JSON answer must stay short and fast. */
+  reasoning?: "minimal" | "low";
   signal?: AbortSignal;
 }): Promise<{ ok: true; text: string } | { ok: false; status: number; error: string }> {
   let data;
@@ -86,7 +88,11 @@ export async function complete(opts: {
       model: MODEL,
       max_completion_tokens: opts.maxTokens,
       // Keep short coach answers from spending their output budget on hidden reasoning.
-      ...(!opts.json ? { reasoning_effort: "minimal" as const } : {}),
+      ...(opts.reasoning
+        ? { reasoning_effort: opts.reasoning }
+        : !opts.json
+          ? { reasoning_effort: "minimal" as const }
+          : {}),
       ...(opts.json ? { response_format: { type: "json_object" } } : {}),
       messages: [
         { role: "system", content: opts.system },

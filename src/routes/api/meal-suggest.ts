@@ -92,7 +92,10 @@ export const Route = createFileRoute("/api/meal-suggest")({
         const out = await complete({
           system: SYSTEM,
           json: true,
-          maxTokens: 2500,
+          // Two meals are ~500 tokens of JSON; the rest is room for the model's hidden reasoning,
+          // which ran past 2500 on the first live call and got the answer cut off.
+          reasoning: "low",
+          maxTokens: 8000,
           user: JSON.stringify({
             meal_type: slot.type,
             local_time: `${String(hour).padStart(2, "0")}:00`,
