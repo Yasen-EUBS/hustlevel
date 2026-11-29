@@ -34,6 +34,7 @@ type Estimate = {
 type Draft = { name: string; calories: string; protein_g: string; carbs_g: string; fat_g: string };
 type Idea = { name: string; items: { name: string; grams: number }[]; calories: number; protein_g: number; carbs_g: number; fat_g: number; why: string };
 type Suggestions = { meals: Idea[]; note: string | null };
+type Adjustment = { name: string; changes: { name: string; calories: number }[]; calories: number; protein_g: number; carbs_g: number; fat_g: number; note: string | null };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const toDraft = (m: { name: string; calories: number; protein_g: number; carbs_g: number; fat_g: number }): Draft => ({
@@ -177,7 +178,11 @@ function FoodPage() {
                     <div className="truncate font-semibold">{m.name}</div>
                     <div className="text-xs text-muted-foreground">P {r1(Number(m.protein_g))} · C {r1(Number(m.carbs_g))} · F {r1(Number(m.fat_g))}</div>
                   </div>
-                  <div className="ml-3 shrink-0 font-bold">{m.calories} kcal</div>
+                  <div className="ml-3 flex shrink-0 items-center gap-2 font-bold">
+                    {m.calories} kcal
+                    <PencilLine className="h-4 w-4 text-muted-foreground" aria-hidden />
+                    <span className="sr-only">Edit</span>
+                  </div>
                 </button>
               ))}
             </div>
@@ -384,7 +389,27 @@ function EditMealSheet({ meal, onClose }: { meal: Meal | null; onClose: () => vo
   const qc = useQueryClient();
   const [d, setD] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (meal) setD(toDraft({ ...meal, protein_g: Number(meal.protein_g), carbs_g: Number(meal.carbs_g), fat_g: Number(meal.fat_g) })); }, [meal]);
+  const [change, setChange] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
+  const [applied, setApplied] = useState<{ prev: Draft; changes: Adjustment["changes"]; note: string | null } | null>(null);
+  useEffect(() => {
+    if (!meal) return;
+    setD(toDraft({ ...meal, protein_g: Number(meal.protein_g), carbs_g: Number(meal.carbs_g), fat_g: Number(meal.fat_g) }));
+    setChange(""); setApplied(null);
+  }, [meal]);
+  async function adjust() {
+    const cur = d && parseDraft(d);
+    if (!d || !cur) { toast.error("Check the numbers: calories 0–10000, macros 0–1000 g."); return; }
+    setAdjusting(true);
+    try {
+      const r = await postAi<Adjustment>("/api/meal-adjust", { meal: cur, change: change.trim() });
+      setApplied({ prev: d, changes: r.changes, note: r.note });
+      setD(toDraft(r));
+      setChange("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong.");
+    } finally { setAdjusting(false); }
+  }
   async function run(fn: () => PromiseLike<{ error: unknown }>, msg: string) {
     setBusy(true);
     const { error } = await fn();
@@ -398,8 +423,32 @@ function EditMealSheet({ meal, onClose }: { meal: Meal | null; onClose: () => vo
     <BottomSheet open={!!meal} onClose={onClose} title="Edit meal">
       {meal && d && (
         <div className="space-y-4">
-          <MacroFields d={d} set={setD} />
-          <Button className="h-12 w-full text-base" disabled={busy} onClick={() => {
+          <div className="space-y-3 rounded-2xl border bg-card p-4">
+            <label className="block"><Label>What changed?</Label>
+              <textarea value={change} onChange={(e) => setChange(e.target.value)} maxLength={300} rows={2} aria-label="What changed"
+                placeholder="e.g. + 1 tbsp olive oil, no bread, rice was 300 g"
+                className="w-full rounded-xl border bg-background px-3 py-3 text-base" /></label>
+            <Button variant="secondary" className="h-12 w-full text-base" disabled={adjusting || busy || !change.trim()} onClick={adjust}>
+              {adjusting ? <><Loader2 className="animate-spin" /> Updating…</> : <><Sparkles className="text-primary" /> Update with AI</>}
+            </Button>
+            {applied && (
+              <div className="rounded-xl bg-background p-3 text-sm" aria-label="AI changes">
+                {applied.changes.map((c, n) => (
+                  <div key={n} className="flex justify-between gap-3 py-0.5">
+                    <span>{c.calories < 0 ? "−" : "+"} {c.name}</span>
+                    <span className="shrink-0 text-muted-foreground">{c.calories < 0 ? "−" : "+"}{Math.abs(c.calories)} kcal</span>
+                  </div>
+                ))}
+                <div className="mt-2 text-xs text-muted-foreground">The numbers below are updated. Check them, then save.{applied.note && <> {applied.note}</>}</div>
+                <button className="mt-2 text-xs font-semibold text-primary" onClick={() => { setD(applied.prev); setApplied(null); }}>Undo</button>
+              </div>
+            )}
+          </div>
+          <div>
+            <div className="mb-3 text-sm text-muted-foreground">Or change the numbers by hand:</div>
+            <MacroFields d={d} set={setD} />
+          </div>
+          <Button className="h-12 w-full text-base" disabled={busy || adjusting} onClick={() => {
             const m = parseDraft(d);
             if (!m) { toast.error("Check the numbers: calories 0–10000, macros 0–1000 g."); return; }
             run(() => supabase.from("meals").update(m).eq("id", meal.id), "Meal updated");

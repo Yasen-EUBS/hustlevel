@@ -19,6 +19,7 @@ import { Route as AuthenticatedMeRouteImport } from './routes/_authenticated/me'
 import { Route as AuthenticatedTrainingRouteImport } from './routes/_authenticated/training'
 import { Route as ApiCoachSummaryRouteImport } from './routes/api/coach-summary'
 import { Route as ApiGuideChatRouteImport } from './routes/api/guide-chat'
+import { Route as ApiMealAdjustRouteImport } from './routes/api/meal-adjust'
 import { Route as ApiMealEstimateRouteImport } from './routes/api/meal-estimate'
 import { Route as ApiMealSuggestRouteImport } from './routes/api/meal-suggest'
 import { Route as ApiNutritionPlanRouteImport } from './routes/api/nutrition-plan'
@@ -86,6 +87,11 @@ const ApiCoachSummaryRoute = ApiCoachSummaryRouteImport.update({
 const ApiGuideChatRoute = ApiGuideChatRouteImport.update({
   id: '/api/guide-chat',
   path: '/api/guide-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMealAdjustRoute = ApiMealAdjustRouteImport.update({
+  id: '/api/meal-adjust',
+  path: '/api/meal-adjust',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiMealEstimateRoute = ApiMealEstimateRouteImport.update({
@@ -197,6 +203,7 @@ export interface FileRoutesByFullPath {
   '/training': typeof AuthenticatedTrainingRoute
   '/api/coach-summary': typeof ApiCoachSummaryRoute
   '/api/guide-chat': typeof ApiGuideChatRoute
+  '/api/meal-adjust': typeof ApiMealAdjustRoute
   '/api/meal-estimate': typeof ApiMealEstimateRoute
   '/api/meal-suggest': typeof ApiMealSuggestRoute
   '/api/nutrition-plan': typeof ApiNutritionPlanRoute
@@ -226,6 +233,7 @@ export interface FileRoutesByTo {
   '/training': typeof AuthenticatedTrainingRoute
   '/api/coach-summary': typeof ApiCoachSummaryRoute
   '/api/guide-chat': typeof ApiGuideChatRoute
+  '/api/meal-adjust': typeof ApiMealAdjustRoute
   '/api/meal-estimate': typeof ApiMealEstimateRoute
   '/api/meal-suggest': typeof ApiMealSuggestRoute
   '/api/nutrition-plan': typeof ApiNutritionPlanRoute
@@ -257,6 +265,7 @@ export interface FileRoutesById {
   '/_authenticated/training': typeof AuthenticatedTrainingRoute
   '/api/coach-summary': typeof ApiCoachSummaryRoute
   '/api/guide-chat': typeof ApiGuideChatRoute
+  '/api/meal-adjust': typeof ApiMealAdjustRoute
   '/api/meal-estimate': typeof ApiMealEstimateRoute
   '/api/meal-suggest': typeof ApiMealSuggestRoute
   '/api/nutrition-plan': typeof ApiNutritionPlanRoute
@@ -288,6 +297,7 @@ export interface FileRouteTypes {
     | '/training'
     | '/api/coach-summary'
     | '/api/guide-chat'
+    | '/api/meal-adjust'
     | '/api/meal-estimate'
     | '/api/meal-suggest'
     | '/api/nutrition-plan'
@@ -317,6 +327,7 @@ export interface FileRouteTypes {
     | '/training'
     | '/api/coach-summary'
     | '/api/guide-chat'
+    | '/api/meal-adjust'
     | '/api/meal-estimate'
     | '/api/meal-suggest'
     | '/api/nutrition-plan'
@@ -347,6 +358,7 @@ export interface FileRouteTypes {
     | '/_authenticated/training'
     | '/api/coach-summary'
     | '/api/guide-chat'
+    | '/api/meal-adjust'
     | '/api/meal-estimate'
     | '/api/meal-suggest'
     | '/api/nutrition-plan'
@@ -375,6 +387,7 @@ export interface RootRouteChildren {
   Char91DotwellKnownChar93OauthProtectedResourceRoute: typeof Char91DotwellKnownChar93OauthProtectedResourceRoute
   ApiCoachSummaryRoute: typeof ApiCoachSummaryRoute
   ApiGuideChatRoute: typeof ApiGuideChatRoute
+  ApiMealAdjustRoute: typeof ApiMealAdjustRoute
   ApiMealEstimateRoute: typeof ApiMealEstimateRoute
   ApiMealSuggestRoute: typeof ApiMealSuggestRoute
   ApiNutritionPlanRoute: typeof ApiNutritionPlanRoute
@@ -453,6 +466,13 @@ declare module '@tanstack/react-router' {
       path: '/api/guide-chat'
       fullPath: '/api/guide-chat'
       preLoaderRoute: typeof ApiGuideChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/meal-adjust': {
+      id: '/api/meal-adjust'
+      path: '/api/meal-adjust'
+      fullPath: '/api/meal-adjust'
+      preLoaderRoute: typeof ApiMealAdjustRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/meal-estimate': {
@@ -632,6 +652,7 @@ const rootRouteChildren: RootRouteChildren = {
     Char91DotwellKnownChar93OauthProtectedResourceRoute,
   ApiCoachSummaryRoute: ApiCoachSummaryRoute,
   ApiGuideChatRoute: ApiGuideChatRoute,
+  ApiMealAdjustRoute: ApiMealAdjustRoute,
   ApiMealEstimateRoute: ApiMealEstimateRoute,
   ApiMealSuggestRoute: ApiMealSuggestRoute,
   ApiNutritionPlanRoute: ApiNutritionPlanRoute,
