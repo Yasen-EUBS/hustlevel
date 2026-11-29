@@ -3,12 +3,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { addDays, format } from "date-fns";
-import { Camera, ChevronLeft, ChevronRight, Image as ImageIcon, Loader2, PencilLine, Plus, Settings2, Type, Utensils } from "lucide-react";
+import { Camera, ChevronLeft, ChevronRight, Image as ImageIcon, Loader2, PencilLine, Plus, Settings2, Sparkles, Type, Utensils } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageTitle, TabShell } from "@/components/TabShell";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { fromISO, toISO } from "@/lib/titan";
+import { blockFor, fetchProgramTimeline, fetchSessions, fromISO, isoWeekday, toISO } from "@/lib/titan";
 import { applyRails, calorieBounds } from "@/lib/nutrition";
 import { fetchMeals, fetchNutritionProfile, photoToDataUrl, postAi, setFlag, type Meal, type NutritionProfile } from "@/lib/food";
 
@@ -27,11 +27,13 @@ export const Route = createFileRoute("/_authenticated/food/")({
 });
 
 type Estimate = {
-  name: string; items: { name: string; grams: number; calories: number }[];
+  name: string; items: { name: string; grams: number; calories?: number }[];
   calories: number; protein_g: number; carbs_g: number; fat_g: number;
   confidence: "low" | "medium" | "high"; note: string | null;
 };
 type Draft = { name: string; calories: string; protein_g: string; carbs_g: string; fat_g: string };
+type Idea = { name: string; items: { name: string; grams: number }[]; calories: number; protein_g: number; carbs_g: number; fat_g: number; why: string };
+type Suggestions = { meals: Idea[]; note: string | null };
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const toDraft = (m: { name: string; calories: number; protein_g: number; carbs_g: number; fat_g: number }): Draft => ({
@@ -90,6 +92,11 @@ function FoodPage() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Meal | null>(null);
   const [settings, setSettings] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [preset, setPreset] = useState<Idea | null>(null);
+  // Today's training, so suggestions can lean on carbs around a workout.
+  const timeline = useQuery({ queryKey: ["program-timeline"], queryFn: fetchProgramTimeline });
+  const sessions = useQuery({ queryKey: ["sessions"], queryFn: fetchSessions });
 
   useEffect(() => setFlag("hl_food_seen"), []);
 
@@ -99,6 +106,18 @@ function FoodPage() {
   const eaten = sum("calories");
   const target = p?.calories ?? 0;
   const left = target - eaten;
+  const macroLeft = ([["P", "protein_g", p?.protein_g], ["C", "carbs_g", p?.carbs_g], ["F", "fat_g", p?.fat_g]] as const).map(
+    ([l, k, t]) => ({ l, v: Math.round((t ?? 0) - sum(k)) }),
+  );
+
+  function trainingToday() {
+    const d = fromISO(today);
+    const day = blockFor(timeline.data, d)?.program_days?.find((x) => x.weekday === isoWeekday(d));
+    // Rest days only hold cardio (a duration); any lift makes it a training day.
+    if (!day?.program_exercises.some((e) => !e.duration_seconds)) return { training: "rest" as const, workout: null };
+    const done = sessions.data?.some((s) => s.session_date === today && s.completed_at);
+    return { training: done ? ("done" as const) : ("later" as const), workout: day.title };
+  }
 
   return (
     <TabShell>
@@ -136,8 +155,20 @@ function FoodPage() {
                 <Bar label="Carbs" eaten={sum("carbs_g")} target={p.carbs_g ?? 0} unit="g" />
                 <Bar label="Fat" eaten={sum("fat_g")} target={p.fat_g ?? 0} unit="g" />
               </div>
+              <div className="mt-4 rounded-xl bg-background px-3 py-2.5 text-sm" aria-label="Left today">
+                <span className="font-semibold">Left:</span>{" "}
+                {left >= 0 ? <>{left} kcal</> : <span className="text-muted-foreground">{-left} kcal over</span>}
+                {macroLeft.map(({ l, v }) => (
+                  <span key={l}> · {v >= 0 ? <>{l} {v}g</> : <span className="text-muted-foreground">{l} {-v}g over</span>}</span>
+                ))}
+              </div>
             </div>
             <Button className="h-14 w-full text-base" onClick={() => setAdding(true)}><Plus /> Add meal</Button>
+            {date === today && (
+              <Button variant="secondary" className="h-12 w-full text-base" onClick={() => setSuggesting(true)}>
+                <Sparkles className="text-primary" /> What should I eat?
+              </Button>
+            )}
             <div className="space-y-2">
               {list.length === 0 && !meals.isLoading && <p className="py-4 text-center text-sm text-muted-foreground">No meals logged for this day.</p>}
               {list.map((m) => (
@@ -154,7 +185,16 @@ function FoodPage() {
         )}
         <p className="pb-4 pt-2 text-center text-xs text-muted-foreground">Photo estimates are rough. This is not medical advice.</p>
       </div>
-      {p && <AddMealSheet open={adding} onClose={() => setAdding(false)} date={date} />}
+      {p && <AddMealSheet open={adding || !!preset} onClose={() => { setAdding(false); setPreset(null); }} date={date} preset={preset} />}
+      {p && (
+        <SuggestSheet
+          open={suggesting}
+          onClose={() => setSuggesting(false)}
+          date={today}
+          context={trainingToday}
+          onPick={(idea) => { setSuggesting(false); setPreset(idea); }}
+        />
+      )}
       <EditMealSheet meal={editing} onClose={() => setEditing(null)} />
       {p && <SettingsSheet open={settings} onClose={() => setSettings(false)} profile={p} />}
     </TabShell>
@@ -173,7 +213,7 @@ function BottomSheet({ open, onClose, title, children }: { open: boolean; onClos
   );
 }
 
-function AddMealSheet({ open, onClose, date }: { open: boolean; onClose: () => void; date: string }) {
+function AddMealSheet({ open, onClose, date, preset }: { open: boolean; onClose: () => void; date: string; preset?: Idea | null }) {
   const qc = useQueryClient();
   const [mode, setMode] = useState<"pick" | "photo" | "text" | "manual" | "review">("pick");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -181,7 +221,7 @@ function AddMealSheet({ open, onClose, date }: { open: boolean; onClose: () => v
   const [busy, setBusy] = useState(false);
   const [est, setEst] = useState<Estimate | null>(null);
   const [draft, setDraft] = useState<Draft>({ name: "", calories: "", protein_g: "0", carbs_g: "0", fat_g: "0" });
-  const [source, setSource] = useState<"photo" | "text" | "manual">("manual");
+  const [source, setSource] = useState<"photo" | "text" | "manual" | "suggestion">("manual");
   const [back, setBack] = useState<"photo" | "text">("text");
   const camRef = useRef<HTMLInputElement>(null);
   const libRef = useRef<HTMLInputElement>(null);
@@ -191,6 +231,13 @@ function AddMealSheet({ open, onClose, date }: { open: boolean; onClose: () => v
     setDraft({ name: "", calories: "", protein_g: "0", carbs_g: "0", fat_g: "0" });
   }
   function close() { onClose(); setTimeout(reset, 300); }
+
+  // A suggested meal opens straight in the review step, so its numbers can be changed before saving.
+  useEffect(() => {
+    if (!open || !preset) return;
+    setEst({ name: preset.name, items: preset.items, calories: preset.calories, protein_g: preset.protein_g, carbs_g: preset.carbs_g, fat_g: preset.fat_g, confidence: "medium", note: preset.why || null });
+    setDraft(toDraft(preset)); setSource("suggestion"); setMode("review");
+  }, [open, preset]);
 
   async function onFile(f: File | undefined) {
     if (!f) return;
@@ -211,7 +258,7 @@ function AddMealSheet({ open, onClose, date }: { open: boolean; onClose: () => v
     const m = parseDraft(draft);
     if (!m) { toast.error("Check the numbers: calories 0–10000, macros 0–1000 g."); return; }
     setBusy(true);
-    const { error } = await supabase.from("meals").insert({ ...m, eaten_on: date, source, note: est?.note ?? null });
+    const { error } = await supabase.from("meals").insert({ ...m, eaten_on: date, source, note: source === "suggestion" ? null : (est?.note ?? null) });
     setBusy(false);
     if (error) { toast.error("Couldn't save the meal. Try again."); return; }
     qc.invalidateQueries({ queryKey: ["meals", date] });
@@ -220,7 +267,7 @@ function AddMealSheet({ open, onClose, date }: { open: boolean; onClose: () => v
   }
 
   return (
-    <BottomSheet open={open} onClose={close} title={mode === "review" ? "Check the estimate" : mode === "manual" ? "Enter manually" : "Add meal"}>
+    <BottomSheet open={open} onClose={close} title={mode === "review" ? (source === "suggestion" ? "Log this meal" : "Check the estimate") : mode === "manual" ? "Enter manually" : "Add meal"}>
       <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={libRef} type="file" accept="image/*" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       {mode === "pick" && (
@@ -249,13 +296,21 @@ function AddMealSheet({ open, onClose, date }: { open: boolean; onClose: () => v
         <div className="space-y-4">
           <div className="rounded-xl border bg-card p-3 text-sm">
             {est.items.map((i, n) => (
-              <div key={n} className="flex justify-between py-0.5"><span>{i.name} <span className="text-muted-foreground">· {i.grams} g</span></span><span>{i.calories} kcal</span></div>
+              <div key={n} className="flex justify-between py-0.5"><span>{i.name} <span className="text-muted-foreground">· {i.grams} g</span></span>{i.calories != null && <span>{i.calories} kcal</span>}</div>
             ))}
-            <div className="mt-2 text-xs text-muted-foreground">Confidence: <b className="capitalize text-foreground">{est.confidence}</b>{est.note && <> · {est.note}</>}</div>
+            {source === "suggestion" ? (
+              <div className="mt-2 text-xs text-muted-foreground">Suggested meal. Change the numbers if your portions differ.</div>
+            ) : (
+              <div className="mt-2 text-xs text-muted-foreground">Confidence: <b className="capitalize text-foreground">{est.confidence}</b>{est.note && <> · {est.note}</>}</div>
+            )}
           </div>
           <MacroFields d={draft} set={setDraft} />
           <Button className="h-12 w-full text-base" onClick={save} disabled={busy}>Save</Button>
-          <Button variant="secondary" className="h-12 w-full" onClick={() => setMode(back)} disabled={busy}>Try again</Button>
+          {source === "suggestion" ? (
+            <Button variant="ghost" className="w-full" onClick={close} disabled={busy}>Cancel</Button>
+          ) : (
+            <Button variant="secondary" className="h-12 w-full" onClick={() => setMode(back)} disabled={busy}>Try again</Button>
+          )}
         </div>
       )}
       {mode === "manual" && (
@@ -265,6 +320,62 @@ function AddMealSheet({ open, onClose, date }: { open: boolean; onClose: () => v
           <Button variant="ghost" className="w-full" onClick={reset} disabled={busy}>Back</Button>
         </div>
       )}
+    </BottomSheet>
+  );
+}
+
+/** "What should I eat?": two meal ideas that fit what's left today, each one tap away from the log. */
+function SuggestSheet({ open, onClose, date, context, onPick }: {
+  open: boolean; onClose: () => void; date: string;
+  context: () => { training: "rest" | "later" | "done"; workout: string | null };
+  onPick: (idea: Idea) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<Suggestions | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function load() {
+    setBusy(true); setErr(null); setRes(null);
+    try {
+      setRes(await postAi<Suggestions>("/api/meal-suggest", { date, hour: new Date().getHours(), ...context() }));
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Something went wrong.");
+    } finally { setBusy(false); }
+  }
+  // Runs only when opened (each run is one AI call).
+  useEffect(() => { if (open) load(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title="What should I eat?">
+      {busy ? (
+        <div className="flex items-center justify-center gap-2 py-10 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" /> Finding meals that fit…</div>
+      ) : err ? (
+        <div className="space-y-3 py-4 text-center">
+          <p className="text-sm text-muted-foreground">{err}</p>
+          <Button variant="secondary" className="h-12 w-full" onClick={load}>Try again</Button>
+        </div>
+      ) : res && res.meals.length === 0 ? (
+        <p className="py-6 text-center text-sm">{res.note}</p>
+      ) : res ? (
+        <div className="space-y-3">
+          {res.meals.map((m, i) => (
+            <div key={i} className="rounded-2xl border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="font-semibold">{m.name}</div>
+                <div className="shrink-0 font-bold">{m.calories} kcal</div>
+              </div>
+              <div className="mt-0.5 text-xs text-muted-foreground">P {r1(m.protein_g)} · C {r1(m.carbs_g)} · F {r1(m.fat_g)}</div>
+              <ul className="mt-2 space-y-0.5 text-sm">
+                {m.items.map((it, n) => <li key={n}>{it.name} <span className="text-muted-foreground">· {it.grams} g</span></li>)}
+              </ul>
+              {m.why && <p className="mt-2 text-sm text-muted-foreground">{m.why}</p>}
+              <Button className="mt-3 h-11 w-full" onClick={() => onPick(m)}><Plus /> Log this</Button>
+            </div>
+          ))}
+          <Button variant="ghost" className="w-full" onClick={load}><Sparkles className="text-primary" /> Other ideas</Button>
+          <p className="text-center text-xs text-muted-foreground">Ideas from AI, sized to what's left today. Not medical advice.</p>
+        </div>
+      ) : null}
     </BottomSheet>
   );
 }
