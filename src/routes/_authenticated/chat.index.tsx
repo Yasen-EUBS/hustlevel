@@ -89,7 +89,7 @@ function NewMessageSheet({ open, onClose, me }: { open: boolean; onClose: () => 
     enabled: open,
     queryFn: async () => (await supabase.from("profiles").select("id, display_name").neq("id", me).order("display_name")).data ?? [],
   });
-  const list = useMemo(() => (people.data ?? []).filter((p) => (p.display_name ?? "Athlete").toLowerCase().includes(q.trim().toLowerCase())), [people.data, q]);
+  const list = useMemo(() => (people.data ?? []).filter((p) => p.display_name !== "Guest" && (p.display_name ?? "Athlete").toLowerCase().includes(q.trim().toLowerCase())), [people.data, q]);
 
   async function startDm(id: string) {
     const { data, error } = await supabase.rpc("get_or_create_dm", { other_user_id: id });

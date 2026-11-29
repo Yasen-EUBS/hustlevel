@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest } from "@/lib/server/ai";
+import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest, GUEST_LIMIT_MSG, guestOverLimit } from "@/lib/server/ai";
 import { applyRails, railNote } from "@/lib/nutrition";
 
 const SYSTEM = `You are a nutrition coach. From the stats and the user's own words, choose a daily calorie target and protein, carbs and fat in grams.
@@ -34,6 +34,7 @@ export const Route = createFileRoute("/api/nutrition-plan")({
         if (!sex || age == null || height_cm == null || weight_kg == null || training_days == null || !activity || !goal || pace == null || notes == null)
           return fail(400, "Check your answers: age 13–90, height 120–230 cm, weight 30–250 kg.");
 
+        if (auth.guest && (await guestOverLimit(auth.sb, auth.userId))) return fail(429, GUEST_LIMIT_MSG);
         if (!(await takeQuota(auth.sb, auth.userId, "nutrition_plan", 5)))
           return fail(429, "Daily plan limit reached. Try again tomorrow.");
 

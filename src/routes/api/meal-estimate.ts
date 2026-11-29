@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest } from "@/lib/server/ai";
+import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest, GUEST_LIMIT_MSG, guestOverLimit } from "@/lib/server/ai";
 
 const SYSTEM = `Estimate the food shown and/or described. Reply with ONLY JSON:
 { "name": string (short meal name), "items": [{ "name": string, "grams": number, "calories": number }], "calories": number, "protein_g": number, "carbs_g": number, "fat_g": number, "confidence": "low"|"medium"|"high", "note": string|null }
@@ -30,6 +30,7 @@ export const Route = createFileRoute("/api/meal-estimate")({
         if (text.length > 500) return fail(400, "Keep the description under 500 characters.");
         if (!image && !text) return fail(400, "Add a photo or describe the meal.");
 
+        if (auth.guest && (await guestOverLimit(auth.sb, auth.userId))) return fail(429, GUEST_LIMIT_MSG);
         if (!(await takeQuota(auth.sb, auth.userId, "meal_estimate", 20)))
           return fail(429, "Daily estimate limit reached. Try again tomorrow, or enter the meal manually.");
 

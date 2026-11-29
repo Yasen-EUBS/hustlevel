@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouteContext } from "@tanstack/react-router";
 import { Utensils } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { readFlag, setFlag } from "@/lib/food";
+import { isGuest, useHasLoggedSet } from "@/lib/activation";
 
 const KEY = "hl_food_announce_v1";
 
@@ -11,7 +12,12 @@ const KEY = "hl_food_announce_v1";
 export function FoodAnnouncement() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
-  useEffect(() => { if (!readFlag(KEY)) setOpen(true); }, []);
+  // Waits for the first logged set, so nothing competes with starting a first workout;
+  // guests see "Save your progress" first and get this once the account is saved.
+  const { user } = useRouteContext({ from: "/_authenticated" });
+  const guest = isGuest(user);
+  const hasSet = useHasLoggedSet();
+  useEffect(() => { if (hasSet.data && !guest && !readFlag(KEY)) setOpen(true); }, [hasSet.data, guest]);
   const done = () => { setFlag(KEY); setOpen(false); };
   return (
     <Sheet open={open} onOpenChange={(o) => !o && done()}>

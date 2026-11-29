@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest } from "@/lib/server/ai";
+import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest, GUEST_LIMIT_MSG, guestOverLimit } from "@/lib/server/ai";
 
 // "What should I eat?": two meal ideas that fit what's left of today's targets.
 // Targets and today's meals are read from the database as the caller (RLS), never taken from the client;
@@ -77,6 +77,7 @@ export const Route = createFileRoute("/api/meal-suggest")({
           });
         }
 
+        if (auth.guest && (await guestOverLimit(auth.sb, auth.userId))) return fail(429, GUEST_LIMIT_MSG);
         if (!(await takeQuota(sb, userId, "meal_suggest", 20)))
           return fail(429, "You've used today's meal suggestions. Try again tomorrow.");
 

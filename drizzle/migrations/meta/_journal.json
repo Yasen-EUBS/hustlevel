@@ -113,6 +113,13 @@
       "when": 1795973079267,
       "tag": "0015_meal_suggest_values",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1795973762093,
+      "tag": "0016_activation_invites_guests",
+      "breakpoints": true
     }
   ]
 }

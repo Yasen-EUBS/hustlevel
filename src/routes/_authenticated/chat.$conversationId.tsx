@@ -3,7 +3,9 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { format, isSameDay, isToday, isYesterday } from "date-fns";
-import { ChevronLeft, Clock, Dumbbell, Paperclip, SendHorizontal, Trash2, X } from "lucide-react";
+import { ChevronLeft, Clock, Dumbbell, Paperclip, SendHorizontal, Trash2, UserPlus, X } from "lucide-react";
+import { useNameGate } from "@/components/NameGate";
+import { shareInvite } from "@/lib/invites";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -130,6 +132,8 @@ function Conversation() {
 
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  // Guests choose a display name before their first message or invite.
+  const gate = useNameGate(user);
   const [selected, setSelected] = useState<string | null>(null);
   const [viewer, setViewer] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -204,8 +208,19 @@ function Conversation() {
           <ChevronLeft className="h-7 w-7" />
         </button>
         <span className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary font-bold">{initial(title)}</span>
-        <h1 className="truncate font-display text-xl font-extrabold uppercase">{title}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-display text-xl font-extrabold uppercase">{title}</h1>
+        {isGroup && (
+          <button
+            aria-label="Invite friends to this group"
+            title="Invite friends"
+            onClick={() => gate.withName(() => void shareInvite(conversationId))}
+            className="flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-card px-3 text-sm font-bold"
+          >
+            <UserPlus className="h-4 w-4 text-primary" /> Invite
+          </button>
+        )}
       </header>
+      {gate.sheet}
 
       <div ref={scroller} className="flex-1 overflow-y-auto px-3 py-3" onClick={() => setSelected(null)}>
         {msgs.isSuccess && list.length === 0 && <p className="py-10 text-center text-muted-foreground">Say hi 👋</p>}
@@ -240,11 +255,11 @@ function Conversation() {
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
         onSubmit={(e) => {
           e.preventDefault();
-          send();
+          gate.withName(() => void send());
         }}
       >
         <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])} />
-        <button type="button" aria-label="Attach photo or video" disabled={busy} onClick={() => fileRef.current?.click()} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card disabled:opacity-50">
+        <button type="button" aria-label="Attach photo or video" disabled={busy} onClick={() => gate.withName(() => fileRef.current?.click())} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card disabled:opacity-50">
           <Paperclip className="h-5 w-5" />
         </button>
         <textarea
@@ -256,7 +271,7 @@ function Conversation() {
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) {
               e.preventDefault();
-              send();
+              gate.withName(() => void send());
             }
           }}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl bg-card px-4 py-2.5 text-base outline-none ring-primary focus:ring-2"

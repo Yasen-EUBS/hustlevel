@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { Dumbbell, History, MessageCircle, TrendingUp, User, Utensils } from "lucide-react";
 import { HustLevelLogo } from "@/components/HustLevelLogo";
 import { useEffect, useState, type ReactNode } from "react";
@@ -6,6 +6,8 @@ import { readFlag } from "@/lib/food";
 import { MiniTimer, TimerSheet } from "@/components/Timers";
 import { InstallPrompt } from "@/components/InstallBanner";
 import { useChatRealtime, useConversations } from "@/lib/chat";
+import { SaveProgressCard } from "@/components/SaveAccount";
+import { isGuest, useHasLoggedSet } from "@/lib/activation";
 
 const tabs = [
   { to: "/training", label: "Training", icon: Dumbbell },
@@ -17,6 +19,8 @@ const tabs = [
 ] as const;
 
 export function TabShell({ children }: { children: ReactNode }) {
+  const { user } = useRouteContext({ from: "/_authenticated" });
+  const hasSet = useHasLoggedSet();
   const convs = useConversations();
   useChatRealtime("tabs");
   const [foodNew, setFoodNew] = useState(false);
@@ -24,10 +28,13 @@ export function TabShell({ children }: { children: ReactNode }) {
   const unread = (convs.data ?? []).reduce((n, c) => n + (c.unread ?? 0), 0);
   return (
     <div className="mx-auto min-h-[100dvh] max-w-lg pt-safe">
-      <main className="pb-28">{children}</main>
+      <main className="pb-28">
+        <SaveProgressCard user={user} />
+        {children}
+      </main>
       <div className="fixed inset-x-0 bottom-[calc(7.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-lg justify-start px-4 pointer-events-none">
         <div className="pointer-events-auto">
-          <InstallPrompt variant="banner" />
+          {hasSet.data && !isGuest(user) && <InstallPrompt variant="banner" />}
         </div>
       </div>
       <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-lg justify-end px-4 pointer-events-none">

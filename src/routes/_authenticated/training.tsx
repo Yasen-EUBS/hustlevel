@@ -15,6 +15,10 @@ import { ExerciseVideoSheet, techniqueSearchUrl } from "@/components/ExerciseVid
 import { useExerciseMedia, type ExerciseMedia } from "@/lib/exercise-media";
 import { supabase } from "@/integrations/supabase/client";
 import { applySwaps } from "@/lib/swaps";
+import { FirstRun, onboardedKey } from "@/components/FirstRun";
+import { profileQuery } from "@/lib/activation";
+import { readFlag } from "@/lib/food";
+import { isRestDay, nextWorkoutDay } from "@/lib/schedule";
 import { blockFor, fetchProgramTimeline, fetchSessions, fetchSwaps, formatDone, fromISO, isoWeekday, myId, normKey, repText, toISO, weekOf } from "@/lib/titan";
 
 export const Route = createFileRoute("/_authenticated/training")({
@@ -115,6 +119,57 @@ function TrainingPage() {
 
   const touchX = useRef<number | null>(null);
 
+  // First run: no program choice and no session yet. One tap picks a program and opens its next workout.
+  const profile = useQuery(profileQuery(user.id));
+  const [onboarded, setOnboarded] = useState(() => readFlag(onboardedKey(user.id)));
+  if (!onboarded && profile.isSuccess && !profile.data?.program_id && sessions.isSuccess && sessions.data.length === 0) {
+    return <FirstRun userId={user.id} onDone={() => setOnboarded(true)} />;
+  }
+
+  // Rest and empty days point at the next workout instead of ending in a dead end.
+  const rest = !!day && isRestDay(day);
+  const idle = !day || rest;
+  const next = idle ? nextWorkoutDay(p?.program_days, isoWeekday(sel)) : null;
+  // A workout already done (or under way) on this date, started from another day's plan.
+  const moved = idle
+    ? (sessions.data ?? []).find(
+        (s) => s.session_date === selected && s.program_day_id && s.program_day_id !== day?.id && (s.completed_at || started.data?.has(s.id)),
+      )
+    : undefined;
+  const nextCard = (
+    <div className="mt-4 rounded-2xl bg-card p-5 text-center">
+      {moved?.program_day_id ? (
+        moved.completed_at ? (
+          <Link to="/history/$sessionId" params={{ sessionId: moved.id }} className="flex h-14 items-center justify-center gap-2 rounded-full bg-success text-lg font-bold text-success-foreground">
+            <Check className="h-5 w-5" /> Completed
+          </Link>
+        ) : (
+          <Link to="/session/$dayId" params={{ dayId: moved.program_day_id }} search={{ date: selected }} className="flex h-14 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground">
+            Resume Session
+          </Link>
+        )
+      ) : next ? (
+        <>
+          <p className="text-base">
+            <span className="text-muted-foreground">{rest ? "Rest day." : "Nothing scheduled."} Next: </span>
+            <b>{next.title}</b>
+            <span className="text-muted-foreground"> · {format(addDays(startOfWeek(sel, { weekStartsOn: 1 }), next.weekday - 1), "EEEE")}</span>
+          </p>
+          <Link
+            to="/session/$dayId"
+            params={{ dayId: next.id }}
+            search={{ date: selected }}
+            className="mt-4 flex h-14 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground"
+          >
+            {selected === today ? "Start it today" : `Start it on ${format(sel, "EEE d MMM")}`}
+          </Link>
+        </>
+      ) : (
+        <p className="text-muted-foreground">{rest ? "Rest day." : "No session scheduled for this day."}</p>
+      )}
+    </div>
+  );
+
   return (
     <TabShell>
       <FoodAnnouncement />
@@ -204,7 +259,7 @@ function TrainingPage() {
       ) : !day ? (
         <div className="px-5">
           <ProgramSwitcher label={rebrandText(p.name)} userId={user.id} />
-          <div className="mt-2 rounded-2xl bg-card p-6 text-center text-muted-foreground">No session scheduled for this day.</div>
+          {nextCard}
         </div>
       ) : (
         <div className="px-5">
@@ -224,6 +279,8 @@ function TrainingPage() {
             >
               <Check className="h-5 w-5" /> Completed
             </Link>
+          ) : rest && !(session && started.data?.has(session.id)) ? (
+            nextCard
           ) : (
             <Link
               to="/session/$dayId"

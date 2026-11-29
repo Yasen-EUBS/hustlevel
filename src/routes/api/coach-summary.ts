@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { complete, fail, json, takeQuota, userFromRequest } from "@/lib/server/ai";
+import { complete, fail, json, takeQuota, userFromRequest, GUEST_LIMIT_MSG, guestOverLimit } from "@/lib/server/ai";
 import { nextWeight, rangeText, verdict, type RepRange } from "@/lib/progression";
 import { swapFor } from "@/lib/swaps";
 
@@ -59,6 +59,7 @@ export const Route = createFileRoute("/api/coach-summary")({
           .order("set_number");
         if (!logs?.length) return fail(400, "No completed sets to review.");
 
+        if (auth.guest && (await guestOverLimit(auth.sb, auth.userId))) return fail(429, GUEST_LIMIT_MSG);
         if (!(await takeQuota(sb, userId, "coach_summary", 30)))
           return fail(429, "Daily coach limit reached. Try again tomorrow.");
 

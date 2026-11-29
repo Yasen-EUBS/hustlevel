@@ -64,18 +64,21 @@ export type Database = {
       conversations: {
         Row: {
           created_at: string
+          created_by: string | null
           id: string
           name: string | null
           type: string
         }
         Insert: {
           created_at?: string
+          created_by?: string | null
           id?: string
           name?: string | null
           type: string
         }
         Update: {
           created_at?: string
+          created_by?: string | null
           id?: string
           name?: string | null
           type?: string
@@ -179,7 +182,57 @@ export type Database = {
           },
         ]
       }
+      group_invites: {
+        Row: {
+          code: string
+          conversation_id: string
+          created_at: string
+          created_by: string
+          revoked_at: string | null
+        }
+        Insert: {
+          code?: string
+          conversation_id: string
+          created_at?: string
+          created_by?: string
+          revoked_at?: string | null
+        }
+        Update: {
+          code?: string
+          conversation_id?: string
+          created_at?: string
+          created_by?: string
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_invites_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       guide_questions: {
+        Row: {
+          created_at: string
+          id: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      invite_attempts: {
         Row: {
           created_at: string
           id: string
@@ -514,6 +567,7 @@ export type Database = {
           guide_url: string | null
           id: string
           is_active: boolean
+          is_featured: boolean
           name: string
           rir: string | null
           rir_week1: string | null
@@ -528,6 +582,7 @@ export type Database = {
           guide_url?: string | null
           id?: string
           is_active?: boolean
+          is_featured?: boolean
           name: string
           rir?: string | null
           rir_week1?: string | null
@@ -542,6 +597,7 @@ export type Database = {
           guide_url?: string | null
           id?: string
           is_active?: boolean
+          is_featured?: boolean
           name?: string
           rir?: string | null
           rir_week1?: string | null
@@ -676,6 +732,13 @@ export type Database = {
     }
     Functions: {
       can_see_message: { Args: { _message_id: string }; Returns: boolean }
+      create_group_invite: {
+        Args: { _conversation_id?: string }
+        Returns: {
+          code: string
+          conversation_id: string
+        }[]
+      }
       get_or_create_dm: { Args: { other_user_id: string }; Returns: string }
       import_program: { Args: { p: Json }; Returns: string }
       is_member: { Args: { _conversation_id: string }; Returns: boolean }
@@ -694,6 +757,13 @@ export type Database = {
           other_user_id: string
           type: string
           unread: number
+        }[]
+      }
+      redeem_group_invite: {
+        Args: { _code: string }
+        Returns: {
+          conversation_id: string
+          name: string
         }[]
       }
       shares_workouts: { Args: { uid: string }; Returns: boolean }

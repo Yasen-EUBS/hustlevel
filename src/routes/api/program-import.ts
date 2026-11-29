@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest } from "@/lib/server/ai";
+import { complete, fail, json, parseJsonObject, takeQuota, userFromRequest, GUEST_LIMIT_MSG, guestOverLimit } from "@/lib/server/ai";
 import { normalizeDraft } from "@/lib/program-import";
 
 const SYSTEM = `You convert screenshots of a strength-training program (from apps like TrainHeroic, spreadsheets, PDFs or notes) into JSON.
@@ -61,6 +61,7 @@ export const Route = createFileRoute("/api/program-import")({
         if (images.reduce((a, i) => a + i.length, 0) > 25_000_000)
           return fail(400, "Screenshots are too large. Try fewer at once.");
 
+        if (auth.guest && (await guestOverLimit(auth.sb, auth.userId))) return fail(429, GUEST_LIMIT_MSG);
         if (!(await takeQuota(auth.sb, auth.userId, "program_import", 10)))
           return fail(429, "Daily import limit reached. Try again tomorrow.");
 

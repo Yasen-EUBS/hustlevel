@@ -23,6 +23,7 @@ import { Route as ApiMealEstimateRouteImport } from './routes/api/meal-estimate'
 import { Route as ApiMealSuggestRouteImport } from './routes/api/meal-suggest'
 import { Route as ApiNutritionPlanRouteImport } from './routes/api/nutrition-plan'
 import { Route as ApiProgramImportRouteImport } from './routes/api/program-import'
+import { Route as JoinCodeRouteImport } from './routes/join.$code'
 import { Route as DotlovableOauthConsentRouteImport } from './routes/[.]lovable.oauth.consent'
 import { Route as AuthenticatedChatIndexRouteImport } from './routes/_authenticated/chat.index'
 import { Route as AuthenticatedChatConversationIdRouteImport } from './routes/_authenticated/chat.$conversationId'
@@ -105,6 +106,11 @@ const ApiNutritionPlanRoute = ApiNutritionPlanRouteImport.update({
 const ApiProgramImportRoute = ApiProgramImportRouteImport.update({
   id: '/api/program-import',
   path: '/api/program-import',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinCodeRoute = JoinCodeRouteImport.update({
+  id: '/join/$code',
+  path: '/join/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DotlovableOauthConsentRoute = DotlovableOauthConsentRouteImport.update({
@@ -195,6 +201,7 @@ export interface FileRoutesByFullPath {
   '/api/meal-suggest': typeof ApiMealSuggestRoute
   '/api/nutrition-plan': typeof ApiNutritionPlanRoute
   '/api/program-import': typeof ApiProgramImportRoute
+  '/join/$code': typeof JoinCodeRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/chat/$conversationId': typeof AuthenticatedChatConversationIdRoute
   '/food/setup': typeof AuthenticatedFoodSetupRoute
@@ -223,6 +230,7 @@ export interface FileRoutesByTo {
   '/api/meal-suggest': typeof ApiMealSuggestRoute
   '/api/nutrition-plan': typeof ApiNutritionPlanRoute
   '/api/program-import': typeof ApiProgramImportRoute
+  '/join/$code': typeof JoinCodeRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/chat/$conversationId': typeof AuthenticatedChatConversationIdRoute
   '/food/setup': typeof AuthenticatedFoodSetupRoute
@@ -253,6 +261,7 @@ export interface FileRoutesById {
   '/api/meal-suggest': typeof ApiMealSuggestRoute
   '/api/nutrition-plan': typeof ApiNutritionPlanRoute
   '/api/program-import': typeof ApiProgramImportRoute
+  '/join/$code': typeof JoinCodeRoute
   '/.lovable/oauth/consent': typeof DotlovableOauthConsentRoute
   '/_authenticated/chat/$conversationId': typeof AuthenticatedChatConversationIdRoute
   '/_authenticated/food/setup': typeof AuthenticatedFoodSetupRoute
@@ -283,6 +292,7 @@ export interface FileRouteTypes {
     | '/api/meal-suggest'
     | '/api/nutrition-plan'
     | '/api/program-import'
+    | '/join/$code'
     | '/.lovable/oauth/consent'
     | '/chat/$conversationId'
     | '/food/setup'
@@ -311,6 +321,7 @@ export interface FileRouteTypes {
     | '/api/meal-suggest'
     | '/api/nutrition-plan'
     | '/api/program-import'
+    | '/join/$code'
     | '/.lovable/oauth/consent'
     | '/chat/$conversationId'
     | '/food/setup'
@@ -340,6 +351,7 @@ export interface FileRouteTypes {
     | '/api/meal-suggest'
     | '/api/nutrition-plan'
     | '/api/program-import'
+    | '/join/$code'
     | '/.lovable/oauth/consent'
     | '/_authenticated/chat/$conversationId'
     | '/_authenticated/food/setup'
@@ -367,6 +379,7 @@ export interface RootRouteChildren {
   ApiMealSuggestRoute: typeof ApiMealSuggestRoute
   ApiNutritionPlanRoute: typeof ApiNutritionPlanRoute
   ApiProgramImportRoute: typeof ApiProgramImportRoute
+  JoinCodeRoute: typeof JoinCodeRoute
   DotlovableOauthConsentRoute: typeof DotlovableOauthConsentRoute
 }
 
@@ -468,6 +481,13 @@ declare module '@tanstack/react-router' {
       path: '/api/program-import'
       fullPath: '/api/program-import'
       preLoaderRoute: typeof ApiProgramImportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join/$code': {
+      id: '/join/$code'
+      path: '/join/$code'
+      fullPath: '/join/$code'
+      preLoaderRoute: typeof JoinCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/.lovable/oauth/consent': {
@@ -616,6 +636,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMealSuggestRoute: ApiMealSuggestRoute,
   ApiNutritionPlanRoute: ApiNutritionPlanRoute,
   ApiProgramImportRoute: ApiProgramImportRoute,
+  JoinCodeRoute: JoinCodeRoute,
   DotlovableOauthConsentRoute: DotlovableOauthConsentRoute,
 }
 export const routeTree = rootRouteImport

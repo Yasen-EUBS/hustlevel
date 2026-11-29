@@ -17,6 +17,7 @@ import { SQUAD_ID, type WorkoutPost } from "@/lib/chat";
 import { nextWeight, rangeText, setTip } from "@/lib/progression";
 import { useTipsEnabled } from "@/lib/prefs";
 import { LevelTick } from "@/components/LevelTick";
+import { useHasLoggedSet } from "@/lib/activation";
 import { TempoHelp } from "@/components/TempoHelp";
 import { RirHelp, rirFor } from "@/components/RirHelp";
 import {
@@ -100,6 +101,8 @@ function SessionPage() {
     },
   });
   const sessionId = session.data?.id;
+  // One-time coach mark for a lifter who has never ticked a set.
+  const hasSet = useHasLoggedSet();
 
   const logs = useQuery({
     queryKey: ["session-logs", sessionId],
@@ -281,6 +284,7 @@ function SessionPage() {
     let next = { ...row, done: !row.done };
     // Start the session clock on the first ticked set of the session (not when the session was opened).
     if (next.done && !Object.values(rows!).some((list) => list.some((r) => r.done))) startClock();
+    if (next.done) qc.setQueryData(["has-set"], true);
     if (next.done && !e.duration_seconds && next.reps === "") next.reps = String(e.rep_min ?? "");
     updateRow(e, i, next);
     // Only a weight the lifter typed carries forward; untouched sets keep their own suggestion.
@@ -454,8 +458,12 @@ function SessionPage() {
         volume: totals.vol,
         prs: prs.map((p) => ({ name: p.name, kg: p.best })),
       };
+      // Squad members keep posting there; lifters who joined by invite post to their own group.
+      const groups = ((await supabase.rpc("my_conversations")).data ?? []).filter((c) => c.type === "group");
+      const target = groups.some((c) => c.id === SQUAD_ID) ? SQUAD_ID : groups[0]?.id;
+      if (!target) return;
       const { error } = await supabase.from("messages").insert({
-        conversation_id: SQUAD_ID,
+        conversation_id: target,
         sender_id: user.id,
         kind: "workout",
         workout_session_id: sessionId,
@@ -639,6 +647,11 @@ function SessionPage() {
             ) : (
               <>
                 {tipsOn && adjusted[k] && <AdjustNote range={ex} up={adjusted[k].up} down={adjusted[k].down} />}
+                {hasSet.data === false && (
+                  <p className="mt-4 rounded-xl bg-primary/10 px-3 py-2.5 text-sm font-semibold text-primary">
+                    Enter your reps and kg, then tap the circle to log the set.
+                  </p>
+                )}
                 <div className="mt-5 grid grid-cols-[3rem_1fr_1fr_3.5rem] gap-2 px-1 text-xs font-bold tracking-widest text-muted-foreground">
                   <div>SETS</div>
                   <div className="text-center">REPS</div>

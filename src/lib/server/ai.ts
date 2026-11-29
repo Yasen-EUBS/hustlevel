@@ -29,7 +29,24 @@ export async function userFromRequest(request: Request) {
   const { data: claims, error } = await sb.auth.getClaims(token);
   const userId = claims?.claims?.sub;
   if (error || !userId) return null;
-  return { sb, userId };
+  return { sb, userId, guest: claims?.claims?.["is_anonymous"] === true };
+}
+
+/** Guest accounts share one small daily allowance across every AI feature; saved accounts keep the per-feature limits. */
+export const GUEST_AI_LIMIT = 3;
+export const GUEST_LIMIT_MSG = `Guest accounts get ${GUEST_AI_LIMIT} AI answers a day. Save your account (Me → Guest account) for more.`;
+export const isOverGuestLimit = (aiCalls: number, guideQuestions: number) => aiCalls + guideQuestions >= GUEST_AI_LIMIT;
+
+/** True when a guest has used today's allowance (AI calls of any kind plus guide questions, last 24 h). */
+export async function guestOverLimit(sb: Sb, userId: string) {
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const [calls, questions] = await Promise.all([
+    sb.from("ai_calls").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", since),
+    sb.from("guide_questions").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", since),
+  ]);
+  // A failed count must not hand out free calls.
+  if (calls.error || questions.error) return true;
+  return isOverGuestLimit(calls.count ?? 0, questions.count ?? 0);
 }
 
 type Sb = NonNullable<Awaited<ReturnType<typeof userFromRequest>>>["sb"];

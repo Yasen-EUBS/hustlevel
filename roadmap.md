@@ -31,3 +31,9 @@
 - [x] Tested with test accounts, then deleted them.
 
 - [x] Apply migration "meal_suggest_values" (ai_calls meal_suggest kind, meals suggestion source) and regenerate types
+
+## Activation, guest mode and invites
+- [x] First-run program picker, next-workout card on rest/empty days, logging hint, quiet first visit.
+- [x] Guest accounts (anonymous sign-in on), save-progress upgrade, guest AI allowance, install banner hidden for guests.
+- [x] Invite links to a private crew or any group, /join page, honest share prompt, no auto-join for new accounts.
+- [x] Tested guest and invite flows on a phone-sized screen with throwaway accounts, then deleted them.

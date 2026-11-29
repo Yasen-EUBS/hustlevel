@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { GUEST_LIMIT_MSG, guestOverLimit } from "@/lib/server/ai";
 import guide from "../../../supabase/functions/guide-chat/guide.md?raw";
 
 const SYSTEM = `You answer questions using ONLY the training guide below. If the answer is not in the guide, reply: "The guide doesn't cover that." Optionally point to the closest related section, and never add outside knowledge, general fitness advice, or medical advice.
@@ -45,6 +46,7 @@ export const Route = createFileRoute("/api/guide-chat")({
           .map((m) => ({ role: m.role, content: m.role === "user" ? m.content.slice(0, 1000) : m.content.slice(0, 4000) }));
         if (!messages.length || messages[messages.length - 1]!.role !== "user") return json(400, "Ask a question.");
 
+        if (claims?.claims?.["is_anonymous"] === true && (await guestOverLimit(sb, userId))) return json(429, GUEST_LIMIT_MSG);
         const since = new Date(Date.now() - 3600_000).toISOString();
         const { count } = await sb.from("guide_questions").select("id", { count: "exact", head: true }).eq("user_id", userId).gte("created_at", since);
         if ((count ?? 0) >= 30) return json(429, "You've asked a lot this hour — try again a bit later.");
