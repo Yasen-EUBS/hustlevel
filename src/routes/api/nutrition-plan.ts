@@ -41,7 +41,9 @@ export const Route = createFileRoute("/api/nutrition-plan")({
         const out = await complete({
           system: SYSTEM,
           json: true,
-          maxTokens: 1500,
+          // Hidden reasoning counts against the budget; without a cap it can cut the plan off (as it did for meal ideas).
+          reasoning: "low",
+          maxTokens: 4000,
           user: JSON.stringify({ sex, age, height_cm, weight_kg, activity_outside_gym: activity, training_days_per_week: training_days, goal, pace: pace || null, notes: notes || null }),
         });
         if (!out.ok) return fail(out.status, out.error);

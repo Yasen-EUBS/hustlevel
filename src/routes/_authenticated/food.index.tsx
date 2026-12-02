@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { blockFor, fetchProgramTimeline, fetchSessions, fromISO, isoWeekday, toISO } from "@/lib/titan";
 import { applyRails, calorieBounds } from "@/lib/nutrition";
-import { fetchMeals, fetchNutritionProfile, photoToDataUrl, postAi, setFlag, type Meal, type NutritionProfile } from "@/lib/food";
+import { GOALS, PACES, fetchMeals, fetchNutritionProfile, photoToDataUrl, postAi, setFlag, type Meal, type NutritionProfile } from "@/lib/food";
 
 export const Route = createFileRoute("/_authenticated/food/")({
   head: () => ({
@@ -152,8 +152,17 @@ function FoodPage() {
               <Button variant="ghost" size="icon" aria-label="Next day" disabled={date >= today} onClick={() => setDate(toISO(addDays(fromISO(date), 1)))}><ChevronRight /></Button>
             </div>
             <div className="rounded-2xl border bg-card p-5">
-              <div className="text-5xl font-extrabold">{Math.abs(left)}</div>
-              <div className="text-sm text-muted-foreground">{left >= 0 ? "calories left" : "calories over"}</div>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="text-5xl font-extrabold">{Math.abs(left)}</div>
+                  <div className="text-sm text-muted-foreground">{left >= 0 ? "calories left" : "calories over"}</div>
+                </div>
+                <button onClick={() => setSettings(true)} aria-label="Change goal"
+                  className="mt-1 flex max-w-[50%] items-center gap-1 rounded-full bg-secondary px-3 py-1.5 text-xs font-semibold active:bg-secondary/60">
+                  <span className="truncate">{p.goal && p.goal.length <= 18 ? p.goal : "Goal"}</span>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+                </button>
+              </div>
               <div className="mt-4"><Bar label="Calories" eaten={eaten} target={target} unit="" /></div>
               <div className="mt-4 space-y-3">
                 <Bar label="Protein" eaten={sum("protein_g")} target={p.protein_g ?? 0} unit="g" />
@@ -518,9 +527,49 @@ function EditMealSheet({ meal, onClose }: { meal: Meal | null; onClose: () => vo
   );
 }
 
+type Plan = { calories: number; protein_g: number; carbs_g: number; fat_g: number; summary: string };
+
 function SettingsSheet({ open, onClose, profile: p }: { open: boolean; onClose: () => void; profile: NutritionProfile }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
+  // Quick goal switch: same answers as the setup, new goal (and pace), new targets from the plan AI after a preview.
+  const [goal, setGoal] = useState(p.goal ?? "");
+  const [pace, setPace] = useState(p.pace && PACES.includes(p.pace) ? p.pace : "Steady");
+  const [next, setNext] = useState<Plan | null>(null);
+  const [planning, setPlanning] = useState(false);
+  const needsPace = goal === "Lose fat" || goal === "Build muscle";
+  const goalChanged = goal !== (p.goal ?? "") || (needsPace && pace !== (p.pace ?? ""));
+  const canReplan = !!(p.sex && p.age && p.height_cm && p.weight_kg && p.activity && p.training_days != null);
+  useEffect(() => {
+    if (!open) return;
+    setGoal(p.goal ?? ""); setPace(p.pace && PACES.includes(p.pace) ? p.pace : "Steady"); setNext(null);
+  }, [open, p.goal, p.pace]);
+
+  async function replan() {
+    setPlanning(true);
+    try {
+      setNext(await postAi<Plan>("/api/nutrition-plan", {
+        sex: p.sex, age: Number(p.age), height_cm: Number(p.height_cm), weight_kg: Number(p.weight_kg),
+        activity: p.activity, training_days: Number(p.training_days), goal, pace: needsPace ? pace : "", notes: p.notes ?? "",
+      }));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong.");
+    } finally { setPlanning(false); }
+  }
+  async function useNext() {
+    if (!next) return;
+    setBusy(true);
+    const { error } = await supabase.from("nutrition_profiles").update({
+      goal, pace: needsPace ? pace : null,
+      calories: next.calories, protein_g: next.protein_g, carbs_g: next.carbs_g, fat_g: next.fat_g,
+      plan_summary: next.summary, plan_generated_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }).eq("user_id", p.user_id);
+    setBusy(false);
+    if (error) { toast.error("Couldn't save. Try again."); return; }
+    toast.success(`New goal: ${goal}. ${next.calories} kcal a day.`);
+    await qc.invalidateQueries({ queryKey: ["nutrition-profile"] });
+    setNext(null);
+  }
   const [d, setD] = useState<Draft>(toDraft({ name: "", calories: p.calories ?? 0, protein_g: p.protein_g ?? 0, carbs_g: p.carbs_g ?? 0, fat_g: p.fat_g ?? 0 }));
   const [busy, setBusy] = useState(false);
   const stats = p.sex && p.age && p.height_cm && p.weight_kg ? { sex: p.sex, age: p.age, height_cm: Number(p.height_cm), weight_kg: Number(p.weight_kg) } : null;
@@ -557,8 +606,49 @@ function SettingsSheet({ open, onClose, profile: p }: { open: boolean; onClose: 
           <Button className="h-12 w-full text-base" onClick={save} disabled={busy || !stats}>Save numbers</Button>
           <Button variant="ghost" className="w-full" onClick={() => setEditing(false)}>Cancel</Button>
         </div>
+      ) : next ? (
+        <div className="space-y-4" aria-label="New plan">
+          <div className="text-sm text-muted-foreground">Your new targets for <b className="text-foreground">{goal}</b>{needsPace && <> · {pace}</>}:</div>
+          <div className="rounded-2xl border bg-card p-4">
+            <div className="text-3xl font-extrabold text-primary">{next.calories} kcal</div>
+            <div className="mt-1 text-sm text-muted-foreground">Protein {next.protein_g}g · Carbs {next.carbs_g}g · Fat {next.fat_g}g</div>
+            <div className="mt-1 text-xs text-muted-foreground">Now: {p.calories} kcal · P {p.protein_g}g · C {p.carbs_g}g · F {p.fat_g}g</div>
+            {next.summary && <p className="mt-3 text-sm leading-relaxed">{next.summary}</p>}
+          </div>
+          <Button className="h-12 w-full text-base" onClick={useNext} disabled={busy}>Use these targets</Button>
+          <Button variant="ghost" className="w-full" onClick={() => { setNext(null); setGoal(p.goal ?? ""); }} disabled={busy}>Keep my current plan</Button>
+        </div>
       ) : (
         <div className="space-y-4">
+          {canReplan && (
+            <div className="space-y-3">
+              <div>
+                <Label>Goal</Label>
+                <div className="grid grid-cols-3 gap-2">
+                  {GOALS.map((g) => (
+                    <button key={g} aria-pressed={goal === g} onClick={() => setGoal(g)}
+                      className={`min-h-11 rounded-xl border px-2 py-2 text-sm font-semibold ${goal === g ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}>{g}</button>
+                  ))}
+                </div>
+              </div>
+              {needsPace && (
+                <div>
+                  <Label>Pace</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {PACES.map((x) => (
+                      <button key={x} aria-pressed={pace === x} onClick={() => setPace(x)}
+                        className={`min-h-11 rounded-xl border px-2 py-2 text-sm font-semibold ${pace === x ? "border-primary bg-primary text-primary-foreground" : "bg-card"}`}>{x}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {goalChanged && (
+                <Button className="h-12 w-full text-base" onClick={replan} disabled={planning || !GOALS.includes(goal)}>
+                  {planning ? <><Loader2 className="animate-spin" /> Working out new targets…</> : "Update my targets"}
+                </Button>
+              )}
+            </div>
+          )}
           <div className="rounded-2xl border bg-card p-4">
             <div className="text-3xl font-extrabold text-primary">{p.calories} kcal</div>
             <div className="mt-1 text-sm text-muted-foreground">Protein {p.protein_g}g · Carbs {p.carbs_g}g · Fat {p.fat_g}g</div>
