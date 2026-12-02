@@ -111,7 +111,7 @@ Sometimes a machine is taken or your gym doesn't have it. A good swap matches th
 2. **Same movement.** A press for a press, a row for a row, a curl for a curl.
 3. **Hardest at the same point.** A cable lateral raise is hard at the bottom of the rep, while a dumbbell lateral raise is almost weightless there. So a cable raise is a closer swap for another cable raise than a dumbbell one is.
 
-Write the swap in the exercise's notes so you use the same one next time and your numbers stay comparable.
+To swap in the app, tap ⇄ next to the exercise name during your workout and choose **Today only** or **Rest of the block**. If you'll keep the swap, choose the rest of the block, so you do the same exercise every week and your numbers stay comparable.
 
 The tables below cover the exercises in the built-in program. For anything else, use the three rules above.
 
