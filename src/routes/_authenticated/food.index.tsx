@@ -34,7 +34,11 @@ type Estimate = {
 type Draft = { name: string; calories: string; protein_g: string; carbs_g: string; fat_g: string };
 type Idea = { name: string; items: { name: string; grams: number }[]; calories: number; protein_g: number; carbs_g: number; fat_g: number; why: string };
 type Suggestions = { meals: Idea[]; note: string | null };
-type Adjustment = { name: string; changes: { name: string; calories: number }[]; calories: number; protein_g: number; carbs_g: number; fat_g: number; note: string | null };
+type Item = { name: string; grams: number; calories?: number };
+type Adjustment = {
+  name: string; changes: { name: string; calories: number }[]; items: Item[] | null;
+  calories: number; protein_g: number; carbs_g: number; fat_g: number; note: string | null;
+};
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const toDraft = (m: { name: string; calories: number; protein_g: number; carbs_g: number; fat_g: number }): Draft => ({
@@ -197,7 +201,7 @@ function FoodPage() {
           onClose={() => setSuggesting(false)}
           date={today}
           context={trainingToday}
-          onPick={(idea) => { setSuggesting(false); setPreset(idea); }}
+          onCustomise={(idea) => { setSuggesting(false); setPreset(idea); }}
         />
       )}
       <EditMealSheet meal={editing} onClose={() => setEditing(null)} />
@@ -225,6 +229,7 @@ function AddMealSheet({ open, onClose, date, preset }: { open: boolean; onClose:
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [est, setEst] = useState<Estimate | null>(null);
+  const [adjusting, setAdjusting] = useState(false);
   const [draft, setDraft] = useState<Draft>({ name: "", calories: "", protein_g: "0", carbs_g: "0", fat_g: "0" });
   const [source, setSource] = useState<"photo" | "text" | "manual" | "suggestion">("manual");
   const [back, setBack] = useState<"photo" | "text">("text");
@@ -272,7 +277,7 @@ function AddMealSheet({ open, onClose, date, preset }: { open: boolean; onClose:
   }
 
   return (
-    <BottomSheet open={open} onClose={close} title={mode === "review" ? (source === "suggestion" ? "Log this meal" : "Check the estimate") : mode === "manual" ? "Enter manually" : "Add meal"}>
+    <BottomSheet open={open} onClose={close} title={mode === "review" ? (source === "suggestion" ? "Customise meal" : "Check the estimate") : mode === "manual" ? "Enter manually" : "Add meal"}>
       <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       <input ref={libRef} type="file" accept="image/*" className="hidden" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ""; }} />
       {mode === "pick" && (
@@ -299,18 +304,22 @@ function AddMealSheet({ open, onClose, date, preset }: { open: boolean; onClose:
       )}
       {mode === "review" && est && (
         <div className="space-y-4">
-          <div className="rounded-xl border bg-card p-3 text-sm">
+          <div className="rounded-xl border bg-card p-3 text-sm" aria-label="Ingredients">
             {est.items.map((i, n) => (
               <div key={n} className="flex justify-between py-0.5"><span>{i.name} <span className="text-muted-foreground">· {i.grams} g</span></span>{i.calories != null && <span>{i.calories} kcal</span>}</div>
             ))}
             {source === "suggestion" ? (
-              <div className="mt-2 text-xs text-muted-foreground">Suggested meal. Change the numbers if your portions differ.</div>
+              <div className="mt-2 text-xs text-muted-foreground">Suggested meal. Change anything before you save it.</div>
             ) : (
               <div className="mt-2 text-xs text-muted-foreground">Confidence: <b className="capitalize text-foreground">{est.confidence}</b>{est.note && <> · {est.note}</>}</div>
             )}
           </div>
-          <MacroFields d={draft} set={setDraft} />
-          <Button className="h-12 w-full text-base" onClick={save} disabled={busy}>Save</Button>
+          <ChangeBox d={draft} setD={setDraft} items={est.items} setItems={(items) => setEst({ ...est, items })} disabled={busy} onBusy={setAdjusting} />
+          <div>
+            <div className="mb-3 text-sm text-muted-foreground">Or change the numbers by hand:</div>
+            <MacroFields d={draft} set={setDraft} />
+          </div>
+          <Button className="h-12 w-full text-base" onClick={save} disabled={busy || adjusting}>Save</Button>
           {source === "suggestion" ? (
             <Button variant="ghost" className="w-full" onClick={close} disabled={busy}>Cancel</Button>
           ) : (
@@ -330,12 +339,14 @@ function AddMealSheet({ open, onClose, date, preset }: { open: boolean; onClose:
 }
 
 /** "What should I eat?": two meal ideas that fit what's left today, each one tap away from the log. */
-function SuggestSheet({ open, onClose, date, context, onPick }: {
+function SuggestSheet({ open, onClose, date, context, onCustomise }: {
   open: boolean; onClose: () => void; date: string;
   context: () => { training: "rest" | "later" | "done"; workout: string | null };
-  onPick: (idea: Idea) => void;
+  onCustomise: (idea: Idea) => void;
 }) {
+  const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [logging, setLogging] = useState<number | null>(null);
   const [res, setRes] = useState<Suggestions | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -346,6 +357,28 @@ function SuggestSheet({ open, onClose, date, context, onPick }: {
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Something went wrong.");
     } finally { setBusy(false); }
+  }
+  /** "Log this": saves the idea as it is, with Undo in the toast. "Customise" goes through the review step instead. */
+  async function logNow(m: Idea, i: number) {
+    setLogging(i);
+    const { data, error } = await supabase.from("meals")
+      .insert({ name: m.name.slice(0, 80), calories: Math.round(m.calories), protein_g: m.protein_g, carbs_g: m.carbs_g, fat_g: m.fat_g, eaten_on: date, source: "suggestion", note: null })
+      .select("id").single();
+    setLogging(null);
+    if (error || !data) { toast.error("Couldn't save the meal. Try again."); return; }
+    qc.invalidateQueries({ queryKey: ["meals", date] });
+    toast.success(`Logged: ${m.name}`, {
+      action: {
+        label: "Undo",
+        onClick: async () => {
+          const { error: e } = await supabase.from("meals").delete().eq("id", data.id);
+          if (e) { toast.error("Couldn't undo. Tap the meal in the list to delete it."); return; }
+          qc.invalidateQueries({ queryKey: ["meals", date] });
+          toast("Meal removed");
+        },
+      },
+    });
+    onClose();
   }
   // Runs only when opened (each run is one AI call).
   useEffect(() => { if (open) load(); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -374,7 +407,12 @@ function SuggestSheet({ open, onClose, date, context, onPick }: {
                 {m.items.map((it, n) => <li key={n}>{it.name} <span className="text-muted-foreground">· {it.grams} g</span></li>)}
               </ul>
               {m.why && <p className="mt-2 text-sm text-muted-foreground">{m.why}</p>}
-              <Button className="mt-3 h-11 w-full" onClick={() => onPick(m)}><Plus /> Log this</Button>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button variant="secondary" className="h-11" disabled={logging !== null} onClick={() => onCustomise(m)}><PencilLine /> Customise</Button>
+                <Button className="h-11" disabled={logging !== null} onClick={() => logNow(m, i)}>
+                  {logging === i ? <Loader2 className="animate-spin" /> : <Plus />} Log this
+                </Button>
+              </div>
             </div>
           ))}
           <Button variant="ghost" className="w-full" onClick={load}><Sparkles className="text-primary" /> Other ideas</Button>
@@ -385,31 +423,71 @@ function SuggestSheet({ open, onClose, date, context, onPick }: {
   );
 }
 
+/** "What changed?": the AI applies a described change to the numbers (and to the ingredient list, when there is one).
+ *  Nothing is saved here; the new numbers fill the form, with Undo, and the sheet's own Save button saves them. */
+function ChangeBox({ d, setD, items, setItems, disabled, onBusy }: {
+  d: Draft; setD: (d: Draft) => void;
+  items?: Item[]; setItems?: (items: Item[]) => void;
+  disabled?: boolean; onBusy?: (busy: boolean) => void;
+}) {
+  const [change, setChange] = useState("");
+  const [adjusting, setAdjusting] = useState(false);
+  const [applied, setApplied] = useState<{ prev: Draft; prevItems?: Item[] | undefined; changes: Adjustment["changes"]; note: string | null } | null>(null);
+  async function adjust() {
+    const cur = parseDraft(d);
+    if (!cur) { toast.error("Check the numbers: calories 0–10000, macros 0–1000 g."); return; }
+    setAdjusting(true); onBusy?.(true);
+    try {
+      const r = await postAi<Adjustment>("/api/meal-adjust", {
+        meal: cur, change: change.trim(), ...(items?.length ? { items: items.map(({ name, grams }) => ({ name, grams })) } : {}),
+      });
+      setApplied({ prev: d, prevItems: items, changes: r.changes, note: r.note });
+      setD(toDraft(r));
+      if (r.items && setItems) setItems(r.items);
+      setChange("");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Something went wrong.");
+    } finally { setAdjusting(false); onBusy?.(false); }
+  }
+  function undo() {
+    if (!applied) return;
+    setD(applied.prev);
+    if (applied.prevItems && setItems) setItems(applied.prevItems);
+    setApplied(null);
+  }
+  return (
+    <div className="space-y-3 rounded-2xl border bg-card p-4">
+      <label className="block"><Label>What changed?</Label>
+        <textarea value={change} onChange={(e) => setChange(e.target.value)} maxLength={300} rows={2} aria-label="What changed"
+          placeholder="e.g. + 1 tbsp olive oil, no bread, rice was 300 g"
+          className="w-full rounded-xl border bg-background px-3 py-3 text-base" /></label>
+      <Button variant="secondary" className="h-12 w-full text-base" disabled={adjusting || disabled || !change.trim()} onClick={adjust}>
+        {adjusting ? <><Loader2 className="animate-spin" /> Updating…</> : <><Sparkles className="text-primary" /> Update with AI</>}
+      </Button>
+      {applied && (
+        <div className="rounded-xl bg-background p-3 text-sm" aria-label="AI changes">
+          {applied.changes.map((c, n) => (
+            <div key={n} className="flex justify-between gap-3 py-0.5">
+              <span>{c.calories < 0 ? "−" : "+"} {c.name}</span>
+              <span className="shrink-0 text-muted-foreground">{c.calories < 0 ? "−" : "+"}{Math.abs(c.calories)} kcal</span>
+            </div>
+          ))}
+          <div className="mt-2 text-xs text-muted-foreground">The numbers below are updated. Check them, then save.{applied.note && <> {applied.note}</>}</div>
+          <button className="mt-2 text-xs font-semibold text-primary" onClick={undo}>Undo</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EditMealSheet({ meal, onClose }: { meal: Meal | null; onClose: () => void }) {
   const qc = useQueryClient();
   const [d, setD] = useState<Draft | null>(null);
   const [busy, setBusy] = useState(false);
-  const [change, setChange] = useState("");
   const [adjusting, setAdjusting] = useState(false);
-  const [applied, setApplied] = useState<{ prev: Draft; changes: Adjustment["changes"]; note: string | null } | null>(null);
   useEffect(() => {
-    if (!meal) return;
-    setD(toDraft({ ...meal, protein_g: Number(meal.protein_g), carbs_g: Number(meal.carbs_g), fat_g: Number(meal.fat_g) }));
-    setChange(""); setApplied(null);
+    if (meal) setD(toDraft({ ...meal, protein_g: Number(meal.protein_g), carbs_g: Number(meal.carbs_g), fat_g: Number(meal.fat_g) }));
   }, [meal]);
-  async function adjust() {
-    const cur = d && parseDraft(d);
-    if (!d || !cur) { toast.error("Check the numbers: calories 0–10000, macros 0–1000 g."); return; }
-    setAdjusting(true);
-    try {
-      const r = await postAi<Adjustment>("/api/meal-adjust", { meal: cur, change: change.trim() });
-      setApplied({ prev: d, changes: r.changes, note: r.note });
-      setD(toDraft(r));
-      setChange("");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Something went wrong.");
-    } finally { setAdjusting(false); }
-  }
   async function run(fn: () => PromiseLike<{ error: unknown }>, msg: string) {
     setBusy(true);
     const { error } = await fn();
@@ -423,27 +501,7 @@ function EditMealSheet({ meal, onClose }: { meal: Meal | null; onClose: () => vo
     <BottomSheet open={!!meal} onClose={onClose} title="Edit meal">
       {meal && d && (
         <div className="space-y-4">
-          <div className="space-y-3 rounded-2xl border bg-card p-4">
-            <label className="block"><Label>What changed?</Label>
-              <textarea value={change} onChange={(e) => setChange(e.target.value)} maxLength={300} rows={2} aria-label="What changed"
-                placeholder="e.g. + 1 tbsp olive oil, no bread, rice was 300 g"
-                className="w-full rounded-xl border bg-background px-3 py-3 text-base" /></label>
-            <Button variant="secondary" className="h-12 w-full text-base" disabled={adjusting || busy || !change.trim()} onClick={adjust}>
-              {adjusting ? <><Loader2 className="animate-spin" /> Updating…</> : <><Sparkles className="text-primary" /> Update with AI</>}
-            </Button>
-            {applied && (
-              <div className="rounded-xl bg-background p-3 text-sm" aria-label="AI changes">
-                {applied.changes.map((c, n) => (
-                  <div key={n} className="flex justify-between gap-3 py-0.5">
-                    <span>{c.calories < 0 ? "−" : "+"} {c.name}</span>
-                    <span className="shrink-0 text-muted-foreground">{c.calories < 0 ? "−" : "+"}{Math.abs(c.calories)} kcal</span>
-                  </div>
-                ))}
-                <div className="mt-2 text-xs text-muted-foreground">The numbers below are updated. Check them, then save.{applied.note && <> {applied.note}</>}</div>
-                <button className="mt-2 text-xs font-semibold text-primary" onClick={() => { setD(applied.prev); setApplied(null); }}>Undo</button>
-              </div>
-            )}
-          </div>
+          <ChangeBox key={meal.id} d={d} setD={setD} disabled={busy} onBusy={setAdjusting} />
           <div>
             <div className="mb-3 text-sm text-muted-foreground">Or change the numbers by hand:</div>
             <MacroFields d={d} set={setD} />

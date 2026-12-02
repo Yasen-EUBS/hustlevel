@@ -52,6 +52,21 @@ describe("/api/meal-adjust", () => {
     expect(r.body["calories"]).toBeGreaterThanOrEqual(0);
   });
 
+  it("updates the ingredient list of a meal that is still being reviewed", async () => {
+    const items = [{ name: "Grilled cod", grams: 200 }, { name: "Boiled potatoes", grams: 320 }, { name: "Apple", grams: 150 }];
+    answer({ changes: [{ name: "Apple", calories: -78 }], items: [{ name: "Grilled cod", grams: 200, calories: 210 }, { name: "Boiled potatoes", grams: 320, calories: 275 }],
+      calories: 567, protein_g: 43, carbs_g: 56, fat_g: 16 });
+    const r = await post({ meal: { name: "Fish and potatoes", calories: 645, protein_g: 43, carbs_g: 76, fat_g: 16 }, items, change: "no apple" });
+    expect(r.status).toBe(200);
+    expect(r.body["items"]).toEqual([{ name: "Grilled cod", grams: 200, calories: 210 }, { name: "Boiled potatoes", grams: 320, calories: 275 }]);
+    expect(JSON.parse(ai.complete.mock.calls[0]![0].user).meal.items).toEqual(items);
+  });
+
+  it("returns no ingredient list for a logged meal", async () => {
+    answer({ changes: [{ name: "Banana", calories: 105 }], items: [{ name: "Banana", grams: 120, calories: 105 }], calories: 965, protein_g: 69, carbs_g: 145, fat_g: 8.5 });
+    expect((await post({ meal: BOWL, change: "+ 1 banana" })).body["items"]).toBeNull();
+  });
+
   it("says so when it couldn't tell what changed", async () => {
     answer({ ...BOWL, changes: [], note: "Couldn't tell what to change." });
     expect((await post({ meal: BOWL, change: "hello" })).status).toBe(422);
