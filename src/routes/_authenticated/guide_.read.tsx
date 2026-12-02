@@ -8,13 +8,15 @@ import remarkGfm from "remark-gfm";
 import { ChevronLeft, Share } from "lucide-react";
 import { fetchActiveProgram } from "@/lib/titan";
 import guide from "../../../supabase/functions/guide-chat/guide.md?raw";
+import appGuide from "../../../supabase/functions/guide-chat/app-guide.md?raw";
 
 // The full guide rendered inside the app. Opening the PDF directly trapped the
 // iPhone home-screen app on a page with no back button (and Android's WebView
 // can't show PDFs), so the guide is shown here with the app's own navigation.
 export const Route = createFileRoute("/_authenticated/guide_/read")({
   // ?s=tempo opens the guide scrolled to that heading (e.g. from the tempo "?" in a session).
-  validateSearch: z.object({ s: z.string().optional() }),
+  // ?doc=app shows the app guide (how HustLevel works) instead of the training guide.
+  validateSearch: z.object({ s: z.string().optional(), doc: z.enum(["app"]).optional() }),
   head: () => ({
     meta: [
       { title: "Full training guide — HustLevel" },
@@ -29,8 +31,12 @@ export const Route = createFileRoute("/_authenticated/guide_/read")({
 });
 
 // Drop the document title; the screen header already names it.
-const BODY = rebrandText(guide).replace(/^# .*\n/, "");
-const SECTIONS = [...BODY.matchAll(/^# (.+)$/gm)].map((m) => m[1]!.trim());
+const bodyOf = (md: string) => rebrandText(md).replace(/^# .*\n/, "");
+const sectionsOf = (body: string) => [...body.matchAll(/^# (.+)$/gm)].map((m) => m[1]!.trim());
+const DOCS = {
+  training: { title: "Full guide", body: bodyOf(guide) },
+  app: { title: "How the app works", body: bodyOf(appGuide) },
+};
 
 function textOf(node: ReactNode): string {
   return Children.toArray(node)
@@ -63,7 +69,10 @@ function GuideReader() {
   const jump = (title: string) =>
     document.getElementById(slug(title))?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const { s: section } = Route.useSearch();
+  const { s: section, doc } = Route.useSearch();
+  const { title, body: BODY } = DOCS[doc ?? "training"];
+  const SECTIONS = sectionsOf(BODY);
+  const isApp = doc === "app";
   useEffect(() => {
     if (!section) return undefined;
     // Wait for the router's scroll restoration (which resets to the top) before jumping.
@@ -81,9 +90,9 @@ function GuideReader() {
           <ChevronLeft className="h-7 w-7" />
         </button>
         <h1 className="flex-1 truncate font-display text-xl font-extrabold uppercase">
-          Full guide
+          {title}
         </h1>
-        {pdfUrl && canShare && (
+        {!isApp && pdfUrl && canShare && (
           <button
             aria-label="Share or save PDF"
             onClick={() =>

@@ -20,11 +20,14 @@ export const Route = createFileRoute("/_authenticated/guide")({
 });
 
 type Msg = { role: "user" | "assistant"; content: string; error?: boolean };
+// A mix of training and app questions, so people see the chat covers both guides.
 const SUGGESTIONS = [
-  "How do I warm up?",
-  "What can I do instead of Kelso shrugs?",
-  "What does tempo 3-0-1-0 mean?",
   "When should I increase the weight?",
+  "What does tempo 3-0-1-0 mean?",
+  "How do I warm up?",
+  "How do I switch programs?",
+  "How do I change my calorie goal?",
+  "Who can see my workouts?",
 ];
 
 function useVisualViewport() {
@@ -146,7 +149,15 @@ function GuidePage() {
           <span className="flex-1">Read full guide</span>
           <ChevronRight className="h-5 w-5 text-muted-foreground" />
         </Link>
-        <h2 className="px-1 pb-2 pt-5 text-xs font-bold tracking-widest text-muted-foreground">ASK THE GUIDE</h2>
+        <Link to="/guide/read" search={{ doc: "app" }} className="mt-1 inline-flex items-center gap-0.5 px-1 py-2 text-sm text-muted-foreground active:text-foreground">
+          How the app works <ChevronRight className="h-3.5 w-3.5" />
+        </Link>
+        <h2 className="px-1 pb-2 pt-3 text-xs font-bold tracking-widest text-muted-foreground">ASK THE GUIDE</h2>
+        {msgs.length === 0 && (
+          <p className="px-1 pb-3 text-sm text-muted-foreground">
+            Ask about training (warming up, tempo, when to add weight) or about the app (switching programs, logging meals, your calorie goal, sharing).
+          </p>
+        )}
         {msgs.length === 0 && (
           <div className="flex flex-wrap gap-2 px-1">
             {SUGGESTIONS.map((s) => (
@@ -193,7 +204,7 @@ function GuidePage() {
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Ask about the guide"
+          placeholder="Ask about training or the app"
           rows={1}
           maxLength={1000}
           onKeyDown={(e) => {
