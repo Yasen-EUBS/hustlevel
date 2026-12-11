@@ -184,12 +184,35 @@ export async function fetchSessions() {
   return data;
 }
 
+// Timer beeps. On iPhone they must never take over the phone's audio: the beeps play on top of
+// the lifter's music (audio session "ambient", Safari 16.4+), and the audio is released whenever
+// the app is left, so opening or returning to the app never pauses Spotify or Apple Music.
 let audioCtx: AudioContext | null = null;
+let audioWanted = false; // a set was ticked or a timer started during this visit
+function ambientAudio() {
+  try {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== "ambient") session.type = "ambient";
+  } catch {}
+}
 export function unlockAudio() {
   try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    audioWanted = true;
+    ambientAudio();
+    if (!audioCtx || audioCtx.state === "closed") audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    if (audioCtx.state !== "running") audioCtx.resume().catch(() => {});
   } catch {}
+}
+if (typeof document !== "undefined") {
+  ambientAudio();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden" || !audioCtx) return;
+    audioCtx.close().catch(() => {});
+    audioCtx = null;
+  });
+  // Back in the app: the next tap gets the beeps ready again (iPhone only allows it on a tap),
+  // so a rest timer still running from before can beep when it ends.
+  document.addEventListener("pointerdown", () => { if (audioWanted && !audioCtx) unlockAudio(); }, { capture: true, passive: true });
 }
 export function beep() {
   try {
